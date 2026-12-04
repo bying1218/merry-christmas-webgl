@@ -4,7 +4,15 @@
 
 **[打开在线作品](https://merry-christmas-webgl.pages.dev/)**
 
-[![线上作品实机画面：星空中的粒子圣诞树、金色手写标题和手势控制面板](docs/tree.jpg)](https://merry-christmas-webgl.pages.dev/)
+[![线上作品实机画面：星空中的粒子圣诞树、金色手写标题和手势控制面板](docs/tree.png)](https://merry-christmas-webgl.pages.dev/)
+
+## 交互实拍
+
+| 张开手掌，展开星云照片墙 | 捏合手指，聚焦单张照片 |
+| --- | --- |
+| [![星云中的环形照片墙与张掌手势](docs/nebula.png)](docs/nebula.png) | [![捏合后，镜头拉近第 4 张照片](docs/focus.png)](docs/focus.png) |
+| **从本地选择替换照片** | **载入自定义网易云歌单** |
+| [![更换模式下打开本地图片选择窗口](docs/replace-photo.png)](docs/replace-photo.png) | [![圣诞树前的网易云歌单播放器](docs/playlist.png)](docs/playlist.png) |
 
 ## 怎么玩
 
