@@ -8,6 +8,8 @@ import React, {
 } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { Html, Line } from '@react-three/drei'
+import { previewOf } from '../assets'
 import gsap from 'gsap'
 import { PHASES, GESTURES, useStore } from '../store'
 import {
@@ -25,6 +27,9 @@ import {
 /* ===========================================================================
  * 常量
  * ========================================================================= */
+
+// Keep gesture transitions on wall-clock time, including devices rendering below 2 fps.
+gsap.ticker.lagSmoothing(0)
 
 const PARTICLE_COUNT = 5200
 const TREE_RADIUS = 3.2
@@ -237,6 +242,7 @@ function Ornaments({ progress, ripple }) {
  * ========================================================================= */
 
 function TopStar({ progress }) {
+  const { phase, memory, openStar } = useStore((s) => ({ phase: s.phase, memory: s.memory, openStar: s.openStar }))
   const groupRef = useRef()
   const lightRef = useRef()
 
@@ -255,6 +261,14 @@ function TopStar({ progress }) {
   })
 
   return (
+    <>
+    {phase === PHASES.TREE && <Html center position={[0, TREE_HEIGHT / 2 + 0.65, 0]} zIndexRange={[5, 4]}>
+      <button type="button" onClick={openStar} className={'star-hit' + (memory ? ' keepsake' : '')}
+        aria-label={memory ? '查看圣诞明信片' : '点亮星星，打开相册'}>
+        {memory && <img src={previewOf(memory.src)} alt="" />}
+        <span>{memory ? '查看明信片' : '打开相册'}</span>
+      </button>
+    </Html>}
     <group ref={groupRef}>
       <mesh>
         <octahedronGeometry args={[0.52, 0]} />
@@ -273,6 +287,7 @@ function TopStar({ progress }) {
       </mesh>
       <pointLight ref={lightRef} color="#ffd98a" intensity={24} distance={14} decay={2} />
     </group>
+    </>
   )
 }
 
@@ -345,7 +360,7 @@ const PHOTO_MAX_W = 1.5
 const PHOTO_MAX_H = 1.55
 
 /** 贴图最大边，超出则用 canvas 等比缩小后再上传，避免高分辨率原图撑爆显存 */
-const PHOTO_TEX_MAX = 640
+const PHOTO_TEX_MAX = 1280
 
 /**
  * 加载照片贴图：
@@ -399,6 +414,67 @@ function pickImageFile() {
   })
 }
 
+function usePrintTexture(url) {
+  const [result, setResult] = useState(null)
+  useEffect(() => {
+    if (!url) return
+    let released = false
+    let loaded
+    loadPhotoTexture(url).then((entry) => {
+      loaded = entry
+      if (released) entry?.texture.dispose()
+      else setResult(entry && { ...entry, url })
+    })
+    return () => { released = true; loaded?.texture.dispose() }
+  }, [url])
+  return result?.url === url ? result : null
+}
+
+function AlbumPrint({ item, progress, focused, replaceMode, flying, onChoose }) {
+  const print = useRef()
+  const preview = previewOf(item.src)
+  const small = usePrintTexture(preview)
+  const full = usePrintTexture(focused && preview !== item.src ? item.src : null)
+  const picture = full || small
+  const aspect = picture?.aspect || 1
+  const width = Math.min(PHOTO_MAX_W, PHOTO_MAX_H * aspect)
+  const arc = useMemo(() => {
+    const start = new THREE.Vector3(...item.position)
+    const end = new THREE.Vector3(0, TREE_HEIGHT / 2 + 0.65, 0)
+    const bend = start.clone().multiplyScalar(0.72)
+    bend.y += 5
+    return new THREE.QuadraticBezierCurve3(start, bend, end)
+  }, [item])
+  useFrame(({ camera }) => {
+    const object = print.current
+    if (!object) return
+    const p = progress.current.value
+    object.visible = flying || p > 0.09
+    if (flying) {
+      arc.getPoint(1 - p, object.position)
+      object.lookAt(camera.position)
+      object.scale.setScalar(0.18 + p * 0.82)
+    } else {
+      object.position.fromArray(item.position).multiplyScalar(0.25 + 0.75 * p)
+      object.rotation.set(0, item.rotationY, 0)
+      object.scale.setScalar(p)
+    }
+  })
+  return <>
+    {flying && <Line points={arc.getPoints(40)} color="#eac277" lineWidth={1.35} transparent opacity={0.78} />}
+    <group ref={print} onClick={(event) => { if (event.delta < 6) { event.stopPropagation(); onChoose(item.index) } }}>
+      <mesh>
+        <planeGeometry args={[FRAME_W, FRAME_H]} />
+        <meshBasicMaterial color={replaceMode ? '#ffdea2' : '#f5e9d6'} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.14, 0.015]}>
+        <planeGeometry args={[width, width / aspect]} />
+        <meshBasicMaterial map={picture?.texture || null} color={picture ? 'white' : '#37404c'} toneMapped={false} />
+      </mesh>
+    </group>
+  </>
+}
+
 const PhotoRing = forwardRef(function PhotoRing({ progress }, ref) {
   const groupRef = useRef()
   useImperativeHandle(ref, () => groupRef.current, [])
@@ -408,36 +484,9 @@ const PhotoRing = forwardRef(function PhotoRing({ progress }, ref) {
   const replacePhoto = useStore((s) => s.replacePhoto)
   const setFocusedPhoto = useStore((s) => s.setFocusedPhoto)
 
-  // 贴图缓存：src -> { texture, aspect } | null，key 不变就复用，避免重复解码
-  const texCache = useRef(new Map())
-  const pending = useRef(new Set())
-  const [, bumpVersion] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    const missing = photoSrcs.filter((src) => !texCache.current.has(src) && !pending.current.has(src))
-    if (missing.length === 0) return
-
-    let settled = 0
-    const finishOne = () => {
-      settled += 1
-      if (!cancelled && settled === missing.length) bumpVersion((v) => v + 1)
-    }
-
-    missing.forEach((src) => {
-      pending.current.add(src)
-      loadPhotoTexture(src).then((result) => {
-        pending.current.delete(src)
-        texCache.current.set(src, result)
-        finishOne()
-      })
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [photoSrcs])
-
+  const phase = useStore((s) => s.phase)
+  const focused = useStore((s) => s.focusedPhoto)
+  const flying = useStore((s) => s.flyingIndex)
   const count = photoSrcs.length
   const radius = photoRingRadius(count)
 
@@ -457,7 +506,7 @@ const PhotoRing = forwardRef(function PhotoRing({ progress }, ref) {
   )
 
   const handleClick = async (index) => {
-    if (progress.current.value <= 0.6) return
+    if (phase !== PHASES.NEBULA) return
     if (replaceMode) {
       const file = await pickImageFile()
       if (file) replacePhoto(index, URL.createObjectURL(file))
@@ -470,68 +519,22 @@ const PhotoRing = forwardRef(function PhotoRing({ progress }, ref) {
     const g = groupRef.current
     if (!g) return
     const p = progress.current.value
-    g.visible = p > 0.04 && count > 0
+    g.visible = (p > 0.04 || phase === PHASES.COLLAPSING) && count > 0
     if (g.visible) {
       const s = 0.55 + 0.45 * smoothstep(0.55, 1, p)
-      g.scale.setScalar(s)
+      g.scale.setScalar(phase === PHASES.COLLAPSING ? 1 : s)
     }
   })
 
   return (
     <group ref={groupRef} visible={false}>
-      {items.map((item) => {
-        const cached = texCache.current.get(item.src)
-        const texture = cached ? cached.texture : null
-        const aspect = cached ? cached.aspect : 0.8
+      {phase !== PHASES.TREE && items.map((item) => (
+        <AlbumPrint key={item.src + item.index} item={item} progress={progress}
+          focused={focused === item.index} replaceMode={replaceMode}
+          flying={phase === PHASES.COLLAPSING && flying === item.index}
+          onChoose={handleClick} />
+      ))}
 
-        // 始终正向放置：按宽高比缩放进 PHOTO_MAX_W x PHOTO_MAX_H 的矩形框内
-        let photoW = PHOTO_MAX_W
-        let photoH = photoW / aspect
-        if (photoH > PHOTO_MAX_H) {
-          photoH = PHOTO_MAX_H
-          photoW = photoH * aspect
-        }
-
-        return (
-          <group
-            key={item.index}
-            position={item.position}
-            rotation={[0, item.rotationY, 0]}
-            onPointerDown={(e) => {
-              e.stopPropagation()
-              handleClick(item.index)
-            }}
-            onPointerOver={(e) => {
-              e.stopPropagation()
-              document.body.style.cursor = replaceMode ? 'copy' : 'pointer'
-            }}
-            onPointerOut={() => {
-              document.body.style.cursor = 'auto'
-            }}
-          >
-            {/* 拍立得白框 */}
-            <mesh>
-              <planeGeometry args={[FRAME_W, FRAME_H]} />
-              <meshStandardMaterial
-                color={replaceMode ? '#ffeab0' : '#f6f3ea'}
-                roughness={0.85}
-                metalness={0}
-                emissive={replaceMode ? '#6b5a20' : '#2a2a26'}
-                emissiveIntensity={replaceMode ? 0.6 : 0.35}
-              />
-            </mesh>
-            {/* 照片本体 */}
-            <mesh position={[0, 0.14, 0.012]}>
-              <planeGeometry args={[photoW, photoH]} />
-              {texture ? (
-                <meshBasicMaterial map={texture} toneMapped={false} />
-              ) : (
-                <meshBasicMaterial color="#243044" toneMapped={false} />
-              )}
-            </mesh>
-          </group>
-        )
-      })}
     </group>
   )
 })

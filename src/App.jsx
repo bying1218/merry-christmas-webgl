@@ -9,10 +9,10 @@ export default function App() {
   const clearFocus = useStore((s) => s.clearFocus)
 
   return (
-    <div className="relative h-full w-full">
+    <div className="scene-stage relative h-full w-full">
       <Canvas
         camera={{ position: [0, 2.4, 26], fov: 42, near: 0.1, far: 400 }}
-        dpr={[1, 1.8]}
+        dpr={[1, 1.5]}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
         onCreated={({ gl, scene }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping

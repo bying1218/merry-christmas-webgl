@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { GESTURES, PHASES, useStore } from '../store'
-import { BGM } from '../assets'
+import { PHASES, useStore } from '../store'
+import { BGM, captionOf } from '../assets'
+import Postcard from './Postcard'
 import HandTracker from './HandTracker'
 
 /* ---------------------------------------------------------------------------
@@ -282,168 +283,59 @@ function MusicPlayer() {
   )
 }
 
-/* ---------------------------------------------------------------------------
- * 左上角状态与操作指引
- * ------------------------------------------------------------------------- */
-const HINTS = {
-  [PHASES.TREE]: ['悬停树体：水波斥力', '五指张开：炸开星云'],
-  [PHASES.BLOOMING]: ['粒子正在向星云扩散…'],
-  [PHASES.NEBULA]: [
-    '张开滑动：翻页/换图',
-    '点击照片：相机聚焦',
-    '捏合：放大/缩小',
-    '握拳：收缩复原',
-  ],
-  [PHASES.COLLAPSING]: ['星云正在收缩回圣诞树…'],
-}
-
-const PHASE_LABEL = {
-  [PHASES.TREE]: '圣诞树形态',
-  [PHASES.BLOOMING]: '炸开过渡',
-  [PHASES.NEBULA]: '星云 / 照片墙',
-  [PHASES.COLLAPSING]: '收缩复原',
-}
-
-function StatusPanel() {
-  const phase = useStore((s) => s.phase)
-  const gesture = useStore((s) => s.gesture)
-  const handPresent = useStore((s) => s.handPresent)
-  const focusedPhoto = useStore((s) => s.focusedPhoto)
-
-  const gestureText =
-    gesture === GESTURES.OPEN_PALM
-      ? 'OPEN PALM'
-      : gesture === GESTURES.CLOSED_FIST
-        ? 'CLOSED FIST'
-        : gesture === GESTURES.PINCH
-          ? 'PINCH'
-          : handPresent
-            ? 'DETECTING'
-            : 'NONE'
-
-  return (
-    <div className="glass-panel pointer-events-auto w-[448px] px-4 py-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-[0.24em] text-white">Current Phase</span>
-        <span className="text-[11px] font-semibold text-christmas-gold">{PHASE_LABEL[phase]}</span>
-      </div>
-
-      <div className="mt-2 flex items-center gap-2">
-        <span className="text-[10px] uppercase tracking-[0.24em] text-white">Gesture</span>
-        <span
-          className={`text-[11px] font-semibold ${
-            gesture === GESTURES.NONE ? 'text-white' : 'text-christmas-ice text-glow-ice'
-          }`}
-        >
-          {gestureText}
-        </span>
-      </div>
-
-      {focusedPhoto !== null && <div className="mt-2 text-[11px] text-white">已聚焦照片 #{focusedPhoto + 1}</div>}
-
-      <ul className="mt-3 space-y-2 border-t border-white/10 pt-2">
-        {(HINTS[phase] || []).map((hint) => (
-          <li key={hint} className="flex items-start gap-3 text-[22px] font-bold leading-snug text-white">
-            <span className="mt-[10px] h-1.5 w-1.5 shrink-0 rounded-full bg-christmas-gold/80" />
-            {hint}
-          </li>
-        ))}
-      </ul>
+function PhotoTools() {
+  const { replaceMode, toggleReplaceMode, clearPhotos, restoreDefaultPhotos } = useStore()
+  return <details className="album-tools">
+    <summary className="utility-button">管理相册</summary>
+    <div className="tool-menu">
+      <button onClick={toggleReplaceMode}>{replaceMode ? '结束更换' : '更换照片'}</button>
+      <button onClick={restoreDefaultPhotos}>恢复默认照片</button>
+      <button onClick={clearPhotos}>清空相册</button>
     </div>
-  )
+  </details>
 }
 
-/* ---------------------------------------------------------------------------
- * 主标题
- * ------------------------------------------------------------------------- */
-function Title() {
-  const phase = useStore((s) => s.phase)
-  const exploded = phase === PHASES.NEBULA
-
-  return (
-    <div
-      className={`pointer-events-none absolute left-1/2 top-[16%] -translate-x-1/2 select-none text-center transition-all duration-[1600ms] ease-out ${
-        exploded ? 'scale-[0.62] opacity-80' : 'scale-100 opacity-100'
-      }`}
-      style={{ top: exploded ? '8%' : '16%' }}
-    >
-      <h1 className="font-cursive text-[clamp(3rem,9vw,8.5rem)] leading-none text-[#ffe6a3] text-glow-gold">
-        Merry Christmas
-      </h1>
-      <p className="mt-2 text-[11px] uppercase tracking-[0.5em] text-white">
-        Interactive WebGL Experience
-      </p>
-    </div>
-  )
-}
-
-/* ---------------------------------------------------------------------------
- * 照片管理面板
- * ------------------------------------------------------------------------- */
-function PhotoPanel() {
-  const photoCount = useStore((s) => s.photoSrcs.length)
-  const replaceMode = useStore((s) => s.replaceMode)
-  const toggleReplaceMode = useStore((s) => s.toggleReplaceMode)
-  const clearPhotos = useStore((s) => s.clearPhotos)
-  const restoreDefaultPhotos = useStore((s) => s.restoreDefaultPhotos)
-
-  return (
-    <div className="glass-panel pointer-events-auto w-[448px] px-4 py-3">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-white">Photo Wall</span>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={toggleReplaceMode}
-          className={`glass-button px-8 py-4 text-[18px] font-bold ${
-            replaceMode
-              ? 'border-christmas-gold/80 bg-christmas-gold/20 text-christmas-gold hover:text-christmas-gold'
-              : ''
-          }`}
-        >
-          {replaceMode ? '退出更换模式' : '更换照片模式'}
-        </button>
-        <button type="button" onClick={clearPhotos} className="glass-button px-8 py-4 text-[18px] font-bold">
-          清除全部
-        </button>
-        <button type="button" onClick={restoreDefaultPhotos} className="glass-button px-8 py-4 text-[18px] font-bold">
-          恢复默认
-        </button>
-      </div>
-
-      <p className="mt-2 text-[13px] font-light leading-relaxed text-white/45">
-        {replaceMode
-          ? '更换模式已开启：直接点击任意一张照片即可换图'
-          : photoCount === 0
-            ? '照片已清空，点击「恢复默认」可还原'
-            : '开启更换模式后，点击照片可替换为本地图片'}
-      </p>
-    </div>
-  )
-}
-
-/* ---------------------------------------------------------------------------
- * 2D 界面层
- * ------------------------------------------------------------------------- */
 export default function UI() {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-10">
-      <Title />
-
-      <div className="absolute left-5 top-5 flex flex-col gap-3">
-        <StatusPanel />
-        <PhotoPanel />
-      </div>
-
-      <div className="absolute right-5 top-5">
-        <HandTracker />
-      </div>
-
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2">
-        <MusicPlayer />
-      </div>
+  const { phase, memory, openStar, requestBloom, requestCollapse, focusedPhoto,
+    photoSrcs, setFocusedPhoto, stepFocus, replaceMode, restoreDefaultPhotos,
+    cameraEnabled, postcardOpen } = useStore()
+  const tree = phase === PHASES.TREE
+  const album = phase === PHASES.NEBULA
+  const selected = focusedPhoto !== null
+  const hasPhotos = photoSrcs.length > 0
+  const [musicOpen, setMusicOpen] = useState(false)
+  const message = tree ? (memory ? '你的照片，已经挂在树顶。' : '把今年最想留下的一天，挂在树上。')
+    : album ? (replaceMode ? '点一张相框，换上自己的照片。' : selected ? captionOf(photoSrcs[focusedPhoto])
+      : hasPhotos ? '选一张今年想留下的照片。' : '相册空了，可以恢复默认照片。')
+    : phase === PHASES.BLOOMING ? '相册正在展开…' : '星光正在归拢…'
+  return <div className="experience-ui">
+    <div className="utility-left">{album && <PhotoTools />}</div>
+    <div className="utility-right"><HandTracker /></div>
+    <header className={'scene-title' + (album ? ' album-title' : '')}>
+      <h1 className="font-cursive">Merry Christmas</h1>
+    </header>
+    <section className="scene-actions" aria-label="场景操作">
+      <p className={selected ? 'print-caption' : 'invitation'} aria-live="polite">{message}</p>
+      {tree && <div className="action-row">
+        <button className="primary-action" onClick={openStar}>{memory ? '查看明信片' : '点亮星星，打开相册'}</button>
+        {memory && <button className="quiet-action" onClick={requestBloom}>再选一张</button>}
+      </div>}
+      {album && <div className="action-row">
+        {hasPhotos && !replaceMode && <>
+          {selected && <button className="round-action" aria-label="上一张照片" onClick={() => stepFocus(-1)}>‹</button>}
+          <button className="primary-action" onClick={selected ? requestCollapse : () => setFocusedPhoto(Math.round(photoSrcs.length / 4) % photoSrcs.length)}>
+            {selected ? '把这张挂上树顶' : '挑一张照片'}</button>
+          {selected && <button className="round-action" aria-label="下一张照片" onClick={() => stepFocus(1)}>›</button>}
+        </>}
+        {!hasPhotos && <button className="primary-action" onClick={restoreDefaultPhotos}>恢复默认照片</button>}
+        {!selected && <button className="quiet-action" onClick={requestCollapse}>回到树下</button>}
+      </div>}
+      {cameraEnabled && <small>{tree ? '张开手掌，打开相册' : album ? '张掌左右滑动 · 捏合选片 · 握拳收回' : ''}</small>}
+    </section>
+    <div className="music-dock">
+      <button className="utility-button" aria-expanded={musicOpen} onClick={() => setMusicOpen(!musicOpen)}>{musicOpen ? '收起配乐' : '♪　配乐'}</button>
+      <div hidden={!musicOpen}><MusicPlayer /></div>
     </div>
-  )
+    {postcardOpen && memory && <Postcard />}
+  </div>
 }
