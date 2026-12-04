@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import { GESTURES, PHASES, useStore } from '../store'
 
-const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm'
+const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'
 
@@ -217,7 +217,7 @@ export default function HandTracker() {
     setStatus((s) => (s === 'error' ? 'error' : 'idle'))
   }, [drawLandmarks])
 
-  const startCamera = useCallback(async (signal) => {
+  const startCamera = useCallback(async () => {
     try {
       setStatus('loading')
       setErrorMsg('')
@@ -227,7 +227,6 @@ export default function HandTracker() {
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false,
       })
-      if (signal.aborted) { stream.getTracks().forEach((track) => track.stop()); return }
       streamRef.current = stream
       if (videoRef.current) {
         videoRef.current.srcObject = stream
@@ -237,8 +236,7 @@ export default function HandTracker() {
       // 2. MediaPipe HandLandmarker
       if (!landmarkerRef.current) {
         const vision = await FilesetResolver.forVisionTasks(WASM_BASE)
-        if (signal.aborted) return
-        const detector = await HandLandmarker.createFromOptions(vision, {
+        landmarkerRef.current = await HandLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
           runningMode: 'VIDEO',
           numHands: 1,
@@ -246,15 +244,11 @@ export default function HandTracker() {
           minHandPresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
         })
-        if (signal.aborted) { detector.close(); return }
-        landmarkerRef.current = detector
       }
 
-      if (signal.aborted) return
       setStatus('active')
       startLoop()
     } catch (err) {
-      if (signal.aborted) return
       console.error('[HandTracker] 启动失败:', err)
       setErrorMsg(err?.message || '摄像头或手势模型初始化失败')
       setStatus('error')
@@ -263,10 +257,9 @@ export default function HandTracker() {
   }, [startLoop, stopEverything])
 
   useEffect(() => {
-    const controller = new AbortController()
-    if (cameraEnabled) startCamera(controller.signal)
+    if (cameraEnabled) startCamera()
     else stopEverything()
-    return () => { controller.abort(); stopEverything() }
+    return () => stopEverything()
   }, [cameraEnabled, startCamera, stopEverything])
 
   const gesture = useStore((s) => s.gesture)
@@ -282,10 +275,6 @@ export default function HandTracker() {
           : handPresent
             ? '识别中…'
             : '未检测到手'
-
-  if (!cameraEnabled) return (
-    <button className="utility-button" type="button" onClick={toggleCamera}>开启手势</button>
-  )
 
   return (
     <div className="glass-panel pointer-events-auto w-[256px] overflow-hidden p-3">
@@ -330,7 +319,7 @@ export default function HandTracker() {
         onClick={toggleCamera}
         className="glass-button mt-3 w-full"
       >
-        {cameraEnabled ? '关闭手势' : 'OPEN CAMERA'}
+        {cameraEnabled ? 'CLOSE CAMERA' : 'OPEN CAMERA'}
       </button>
     </div>
   )

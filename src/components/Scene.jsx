@@ -4,6 +4,7 @@ import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing'
 import { BlendFunction, KernelSize } from 'postprocessing'
 import nightHdr from '@pmndrs/assets/hdri/night.exr.js'
 import ChristmasTree from './ChristmasTree'
+import { useStore } from '../store'
 
 /**
  * 环境贴图：使用 @pmndrs/assets 以 base64 内联打包的 CC0 HDR 贴图。
@@ -16,6 +17,7 @@ function EnvironmentLight() {
 }
 
 export default function Scene() {
+  const focusedPhoto = useStore((s) => s.focusedPhoto)
 
   return (
     <>
@@ -58,7 +60,7 @@ export default function Scene() {
         enableDamping
         dampingFactor={0.06}
         enablePan={false}
-        minDistance={2.8}
+        minDistance={6}
         maxDistance={48}
         minPolarAngle={Math.PI * 0.12}
         maxPolarAngle={Math.PI * 0.86}
@@ -66,7 +68,7 @@ export default function Scene() {
       />
 
       {/* ---------------------------- 后期处理 ---------------------------- */}
-      <EffectComposer disableNormalPass multisampling={0}>
+      <EffectComposer disableNormalPass multisampling={4}>
         <Bloom
           intensity={1.35}
           luminanceThreshold={0.22}

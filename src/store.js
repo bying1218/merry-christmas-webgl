@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_PHOTOS, captionOf } from './assets'
+import { DEFAULT_PHOTOS } from './assets'
 
 /** 场景四大阶段 */
 export const PHASES = {
@@ -28,34 +28,14 @@ export const useStore = create((set, get) => ({
   setGesture: (gesture) => set({ gesture }),
   setHandPresent: (handPresent) => set({ handPresent }),
 
-  memory: null,
-  flyingIndex: null,
-  postcardOpen: false,
-  openStar: () => {
-    const state = get()
-    if (state.phase !== PHASES.TREE) return
-    if (state.memory) set({ postcardOpen: true })
-    else state.requestBloom()
-  },
-  closePostcard: () => set({ postcardOpen: false }),
-
   /** 五指张开 -> 炸开（仅树形态下有效） */
   requestBloom: () => {
-    if (get().phase === PHASES.TREE) set({ phase: PHASES.BLOOMING, postcardOpen: false })
+    if (get().phase === PHASES.TREE) set({ phase: PHASES.BLOOMING })
   },
 
   /** 握拳 -> 收缩复原（仅星云形态下有效） */
   requestCollapse: () => {
-    const { phase, focusedPhoto, photoSrcs, memory } = get()
-    if (phase !== PHASES.NEBULA) return
-    const src = photoSrcs[focusedPhoto]
-    if (src && memory?.src !== src && !photoSrcs.includes(memory?.src)) revokeObjectUrl(memory?.src)
-    set({
-      phase: PHASES.COLLAPSING,
-      memory: src ? { src, index: focusedPhoto, caption: captionOf(src) } : memory,
-      flyingIndex: src ? focusedPhoto : null,
-      focusedPhoto: null, zoomDetail: false, replaceMode: false,
-    })
+    if (get().phase === PHASES.NEBULA) set({ phase: PHASES.COLLAPSING })
   },
 
   /* ------------------------ 摄像头 ------------------------ */
@@ -71,9 +51,7 @@ export const useStore = create((set, get) => ({
 
   nudgeRing: (delta) => set((s) => ({ ringRotation: s.ringRotation + delta })),
   setRingVelocity: (ringVelocity) => set({ ringVelocity }),
-  setFocusedPhoto: (focusedPhoto) => {
-    if (get().phase === PHASES.NEBULA) set({ focusedPhoto, zoomDetail: false })
-  },
+  setFocusedPhoto: (focusedPhoto) => set({ focusedPhoto, zoomDetail: false }),
   /** 捏合手势：聚焦到指定照片并拉近查看细节 */
   focusPhotoDetail: (focusedPhoto) => set({ focusedPhoto, zoomDetail: true }),
   /** 聚焦状态下左右摆动手掌：切换到相邻照片（保留当前缩放状态） */
@@ -95,14 +73,14 @@ export const useStore = create((set, get) => ({
   /** 清空照片墙 */
   clearPhotos: () =>
     set((s) => {
-      s.photoSrcs.filter((src) => src !== s.memory?.src).forEach(revokeObjectUrl)
+      s.photoSrcs.forEach(revokeObjectUrl)
       return { photoSrcs: [], focusedPhoto: null }
     }),
 
   /** 恢复为 src/photos/ 下的默认照片 */
   restoreDefaultPhotos: () =>
     set((s) => {
-      s.photoSrcs.filter((src) => src !== s.memory?.src).forEach(revokeObjectUrl)
+      s.photoSrcs.forEach(revokeObjectUrl)
       return { photoSrcs: [...DEFAULT_PHOTOS], focusedPhoto: null }
     }),
 
@@ -111,7 +89,7 @@ export const useStore = create((set, get) => ({
     set((s) => {
       if (index < 0 || index >= s.photoSrcs.length) return {}
       const next = s.photoSrcs.slice()
-      if (next[index] !== s.memory?.src) revokeObjectUrl(next[index])
+      revokeObjectUrl(next[index])
       next[index] = src
       return { photoSrcs: next }
     }),
